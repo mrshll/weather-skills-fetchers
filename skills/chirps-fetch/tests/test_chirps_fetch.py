@@ -201,6 +201,29 @@ def test_interior_hole_exits_2(tmp_path, mod, fetch):
     assert exc.value.code == 2
 
 
+def test_prelim_does_not_fill_hole_inside_final(tmp_path, mod, fetch):
+    out = tmp_path / "out.zarr"
+
+    def open_catalog(dataset_id: str):
+        if dataset_id.endswith("preliminary"):
+            return _chirps_like("2026-01-01", n_time=3, fill=2e-6)
+        return _chirps_like("2026-01-01", n_time=3).isel(time=[0, 2])
+
+    with patch.object(mod, "_open_catalog", side_effect=open_catalog):
+        with pytest.raises(SystemExit) as exc:
+            run_skill(
+                fetch,
+                "--start-time",
+                "2026-01-01",
+                "--end-time",
+                "2026-01-03",
+                "-o",
+                str(out),
+            )
+    assert exc.value.code == 2
+    assert not out.exists()
+
+
 def test_workers_flag_still_accepted(tmp_path, mod, fetch):
     out = tmp_path / "out.zarr"
 

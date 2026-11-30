@@ -5,7 +5,7 @@ license: MIT
 compatibility: Requires Python 3.12 and uv. Reads public Icechunk Zarr from the dynamical.org open catalog (`ucsb-chc-chirps-analysis-final` / `ucsb-chc-chirps-analysis-preliminary`); no credentials required.
 allowed-tools: Bash(uv run ${CLAUDE_SKILL_DIR}/scripts/fetch.py *)
 metadata:
-  version: "0.0.11"
+  version: "0.0.12"
   catalog-group: fetchers
   variables: "precip"
 ---
@@ -40,6 +40,7 @@ uv run ${CLAUDE_SKILL_DIR}/scripts/fetch.py --probe-latest
 - Recent days are published in batches 2 days after each pentad (5-day block ending on the 5th, 10th, 15th, 20th, 25th and last day of the month), so the latest day is 2–7 days old. For "the last N days", run `--probe-latest` and end the window on that day.
 - An `--end-time` past the latest day writes the days available and warns on stderr with the effective end. No published day in the range exits 2. A missing day inside the range exits 2. Missing days are never filled.
 - Always pass `--bbox` for long windows: data is stored in 365-day × 60×60-cell chunks, so each year touched reads every chunk over the bbox.
+- The output Zarr is written a few days at a time (about 128 MB of values per write), so memory stays bounded for long ranges and large boxes.
 
 ### Example
 ```bash

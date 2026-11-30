@@ -8,11 +8,13 @@
 """Fetch CHIRPS daily rainfall observations from the dynamical.org catalog as a weather-skills Zarr."""
 
 import os
+import shutil
 import sys
 from datetime import date, timedelta
 
 from weather_skills_core import DataError, UsageError, weather_skill
 from weather_skills_core.cf import stamp_cf_attrs
+from weather_skills_core.decorator import prepare_dataset_output
 from weather_skills_core.standard_utils import (
     bbox_subset,
     ensure_normalized_longitude,
@@ -21,7 +23,7 @@ from weather_skills_core.standard_utils import (
 from weather_skills_core.units import stamp_data_interval, to_standard_units
 
 # Auto-populated by the version-bump CI workflow. Do not edit manually.
-_SKILL_VERSION = "0.0.11"
+_SKILL_VERSION = "0.0.12"
 
 _FINAL_ID = "ucsb-chc-chirps-analysis-final"
 _PRELIM_ID = "ucsb-chc-chirps-analysis-preliminary"
@@ -146,8 +148,6 @@ def fetch(start_time, end_time, bbox, probe_latest, **kwargs):
         print(latest.isoformat())
         return
 
-    import xarray as xr
-
     start = start_time.isoformat()
     end = end_time.isoformat()
     if start_time < date(CHIRPS_START_YEAR, 1, 1):
@@ -177,8 +177,10 @@ def fetch(start_time, end_time, bbox, probe_latest, **kwargs):
         prelim = _subset(_open_catalog(_PRELIM_ID), start_time, end_time, bbox)
         if _VAR in prelim:
             prelim_dates = set(_present_dates(prelim))
-            fill_dates = [day for day in missing if day in prelim_dates]
-            missing = [day for day in missing if day not in prelim_dates]
+            # Preliminary days only extend the final record, so the output appends in time order.
+            after_final = max(final_dates, default=date.min)
+            fill_dates = [day for day in missing if day in prelim_dates and day > after_final]
+            missing = [day for day in missing if day not in fill_dates]
         else:
             prelim = None
     else:
@@ -200,13 +202,7 @@ def fetch(start_time, end_time, bbox, probe_latest, **kwargs):
             "5, 10, 15, 20, 25, and last of month, worst-case lag ~7 days)."
         )
 
-    ds = xr.concat(pieces, dim="time") if len(pieces) > 1 else pieces[0]
-    ds = ds.sortby("time")
-    if "latitude" in ds.dims:
-        ds = ds.sortby("latitude")
-
-    succeeded_days = _present_dates(ds)
-    last_succeeded = succeeded_days[-1]
+    last_succeeded = max(final_dates | set(fill_dates))
     expected_tail = [day for day in expected_days if day > last_succeeded]
     if missing and missing != expected_tail:
         raise UsageError(
@@ -225,13 +221,35 @@ def fetch(start_time, end_time, bbox, probe_latest, **kwargs):
             file=sys.stderr,
         )
 
-    ds = to_standard_units(ds, variables=[_VAR])
-    ds = ds.rename({_VAR: "precip"})
-    ds["precip"].attrs.setdefault("long_name", "CHIRPS daily precipitation")
-    ds.attrs.update(Conventions="CF-1.13", weather_skills_source="chirps")
-    stamp_cf_attrs(ds)
-    ds = ensure_normalized_longitude(ds, lon_dim="longitude")
-    return stamp_data_interval(ds, period="1 day")
+    # Without dask, reading a lazy selection loads it whole, so read and write
+    # a few days at a time: about 2**25 values (128 MB of float32) per window.
+    out = kwargs["output"]
+    cells = pieces[0].sizes["latitude"] * pieces[0].sizes["longitude"]
+    window = max(1, min(365, 2**25 // max(cells, 1)))
+    first = True
+    try:
+        for piece in pieces:
+            piece = piece.sortby("latitude")
+            for i in range(0, piece.sizes["time"], window):
+                ds = piece.isel(time=slice(i, i + window)).load()
+                ds = to_standard_units(ds, variables=[_VAR])
+                ds = ds.rename({_VAR: "precip"})
+                ds["precip"].attrs.setdefault("long_name", "CHIRPS daily precipitation")
+                ds.attrs.update(Conventions="CF-1.13", weather_skills_source="chirps")
+                stamp_cf_attrs(ds)
+                ds = ensure_normalized_longitude(ds, lon_dim="longitude")
+                ds = prepare_dataset_output(stamp_data_interval(ds, period="1 day"))
+                for name in ds.variables:
+                    ds[name].encoding = {}
+                if first:
+                    ds.to_zarr(out, mode="w", consolidated=False)
+                    first = False
+                else:
+                    ds.to_zarr(out, mode="a", append_dim="time", consolidated=False)
+    except BaseException:
+        shutil.rmtree(out, ignore_errors=True)
+        raise
+    return out
 
 
 if __name__ == "__main__":
