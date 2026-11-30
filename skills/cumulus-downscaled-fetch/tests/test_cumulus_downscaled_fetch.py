@@ -374,6 +374,7 @@ def test_short_name_picks_the_folder_models_live_lists(tmp_path, fetch_mod, remo
     remote["files"] = {f"{BASE}/MODELS_LIVE.md": LIVE_MD.encode()}
     out = tmp_path / "listed.zarr"
     run_skill(fetch_mod.fetch, *args, "-o", str(out))
+    assert f"also has {other} for --model unet. Using {UNET};" in capsys.readouterr().err
     with xr.open_zarr(out, consolidated=True) as ds:
         assert f"/{UNET}/ckpt-a/" in ds.attrs["weather_skills_source"]
     # The full folder name still reads the variant the table does not list.

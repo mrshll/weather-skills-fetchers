@@ -387,6 +387,13 @@ def fetch(
         )
     (ckpt,) = ckpts
     print(f"Checkpoint: {ckpt or 'none'}", file=sys.stderr)
+    others = [f for f in model_folders(init) if f != model_folder]
+    if others:
+        print(
+            f"WARNING: init {init} also has {', '.join(others)} for --model {model}. "
+            f"Using {model_folder}; pass the full folder name as --model to read another.",
+            file=sys.stderr,
+        )
     # Comparing setups is allowed, but say when this init is not on the live one.
     for newest in reversed(all_inits):
         newest_ckpts = checkpoints(newest)[1]
