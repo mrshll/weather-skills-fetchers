@@ -7,7 +7,7 @@ allowed-tools: Bash(uv run ${CLAUDE_SKILL_DIR}/scripts/fetch.py *)
 metadata:
   version: "0.0.23"
   catalog-group: fetchers
-  variables: "precipitation_surface temperature_2m temperature_850hpa geopotential_height_500hpa"
+  variables: "precip temperature_2m temperature_850hpa geopotential_height_500hpa"
 ---
 
 # dynamical-fetch
@@ -87,7 +87,7 @@ An init or day before a dataset's first one exits 1.
 
 ### Output
 - Forecasts: `(step, [number,] latitude, longitude)` with scalar `time` = init; with windows, `(time, step, [number,] latitude, longitude)`, one `time` per init. Analyses: `(time, latitude, longitude)`. Pressure fields add `vertical` (hPa).
-- Precip in `mm day-1`, air temperature in `degree_Celsius`, other units as published. Longitude is `[-180, 180)`.
+- Precipitation is written as `precip` in `mm day-1`, whichever catalog field it came from; other fields keep their catalog names. Air temperature in `degree_Celsius`, other units as published. Longitude is `[-180, 180)`.
 - Requested windows or leads past what is published are written as available, with a `WARNING` on stderr; nothing is padded. No data at all exits 1.
 
 ### Example

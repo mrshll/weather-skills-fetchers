@@ -743,7 +743,16 @@ def fetch(
     else:
         out = stamp_data_interval(out, dim="step" if is_forecast else None)
     # Any remaining period totals in mm become mm day-1 rates.
-    return precip_amounts_to_rates(out, deaccumulate=False)
+    out = precip_amounts_to_rates(out, deaccumulate=False)
+    # Rainfall is written as `precip`, whichever catalog field it came from.
+    for name in (
+        "precipitation_surface",
+        "total_precipitation_surface",
+        "total_precipitation_run_total_surface",
+    ):
+        if name in out.data_vars:
+            return out.rename({name: "precip"})
+    return out
 
 
 if __name__ == "__main__":
