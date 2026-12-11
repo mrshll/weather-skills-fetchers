@@ -599,23 +599,20 @@ def fetch(bbox, date, variable, probe_latest, **kwargs):
             try:
                 if all(r.results_ready for r in remotes):
                     break
-            except ProcessingFailedError as exc:
-                if _is_s2s_embargo_error(exc):
-                    raise DataError(
-                        f"init {date_iso} is inside the 2-day S2S real-time embargo "
-                        f"(access-restricted) ({exc}); use an older init date."
-                    ) from None
-                raise DataError(
-                    f"ECDS reported no data for init {date_iso} ({exc}); "
-                    "there may be no published S2S real-time forecast for that date "
-                    "(daily from 2023-06-28; Mondays/Thursdays only before then), "
-                    "or the init is not yet available — try another date."
-                ) from None
             except Exception as exc:  # noqa: BLE001
                 if _is_s2s_embargo_error(exc):
                     raise DataError(
                         f"init {date_iso} is inside the 2-day S2S real-time embargo "
                         f"(access-restricted) ({exc}); use an older init date."
+                    ) from None
+                # A failed job arrives as ProcessingFailedError or as an HTTP error
+                # whose body carries MARS's no-data message.
+                if isinstance(exc, ProcessingFailedError) or "MarsNoDataError" in str(exc):
+                    raise DataError(
+                        f"ECDS reported no data for init {date_iso} ({exc}); "
+                        "there may be no published S2S real-time forecast for that date "
+                        "(daily from 2023-06-28; Mondays/Thursdays only before then), "
+                        "or the init is not yet available — try another date."
                     ) from None
                 raise DataError(
                     f"polling ECDS job for init {date_iso} failed ({exc}); "

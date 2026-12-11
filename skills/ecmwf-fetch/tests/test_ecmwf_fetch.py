@@ -374,10 +374,14 @@ def fake_ecds(monkeypatch, mod):
     import sys
     import types
 
-    downloads = {"error": None}
+    downloads = {"error": None, "poll_error": None}
 
     class Remote:
-        results_ready = True
+        @property
+        def results_ready(self):
+            if downloads["poll_error"] is not None:
+                raise downloads["poll_error"]
+            return True
 
         def download(self, path):
             if downloads["error"] is not None:
@@ -446,6 +450,24 @@ def test_ecds_download_failure_is_clean_error(tmp_path, fetch, fake_ecds, capsys
         _run_ecds(fetch, tmp_path / "o.zarr", "precip")
     assert exc.value.code == 1
     assert "ECDS download failed" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("error", "message"),
+    [
+        (
+            RuntimeError("400 Client Error\nThe job failed with: MarsNoDataError"),
+            "ECDS reported no data for init",
+        ),
+        (ConnectionError("connection reset"), "transport/auth problem"),
+    ],
+)
+def test_ecds_poll_failure_names_the_cause(tmp_path, fetch, fake_ecds, capsys, error, message):
+    fake_ecds["poll_error"] = error
+    with pytest.raises(SystemExit) as exc:
+        _run_ecds(fetch, tmp_path / "o.zarr", "precip")
+    assert exc.value.code == 1
+    assert message in capsys.readouterr().err
 
 
 def test_ecds_refuses_precip_with_other_accumulated_fields(tmp_path, fetch, fake_ecds):
