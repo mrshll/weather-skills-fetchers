@@ -2,9 +2,10 @@
 
 ## dynamical.org catalog (default)
 
-Dataset id: `ecmwf-ifs-ens-forecast-46-day-daily-1-5-degree` (read from the
-production catalog, or the staging catalog when production does not list it). 101 members, 1.5°,
-daily 00 UTC inits from 2026-01-01, 47 daily leads (0–1104 h). Surface
+IFS SUBS daily dataset id is `ecmwf-ifs-subs-forecast-46-day-daily-1-5-degree`.
+The skill checks the production catalog first and staging if the id is absent.
+The archive has 101 members on a 1.5° grid, daily 00 UTC inits from 2023-06-28,
+and 47 daily leads (0–1104 h). Surface
 fields at the store root; pressure fields in `group="pressure_level"`.
 Catalog precip is already a rate (`kg m-2 s-1`); catalog radiation and
 heat fluxes are 24 h means in `W m-2`, not ECDS's J m-2 since init. 24-hour surface
@@ -42,10 +43,11 @@ accepts `-v sst` / `wtmp` and writes the S2S short name `sst`. Catalog
 | `sshf` / `slhf` | `downward_sensible_heat_flux_surface` / `downward_latent_heat_flux_surface` |
 | `gh` / `t` / `u` / `v` / `w` / `q` | `pressure_level` group: `geopotential_height`, `temperature`, `wind_u`, `wind_v`, `vertical_velocity`, `specific_humidity` |
 
-Not mapped (ECDS fallback): `mx2t6`, `mn2t6` (catalog 24 h max/min is a
-different statistic), static fields (`lsm`, `orog`, `slt`), `pv`, and
-ocean parameters. Mixed catalog + unmapped fields in one call also use
-ECDS. Pre-2026 inits use ECDS.
+Requests for `mx2t6`, `mn2t6`, static fields (`lsm`, `orog`, `slt`), `pv`, or
+ocean parameters use ECDS for the whole request. For catalog 6 h max/min
+temperature, use `dynamical-fetch` with
+`ecmwf-ifs-subs-forecast-46-day-6-hourly-1-5-degree`. Inits before
+2023-06-28 use ECDS and depend on its published forecast schedule.
 
 ## ECDS request
 
@@ -135,10 +137,12 @@ and level 320 K. Those vertical fields are control-forecast only.
 
 ## Init schedule
 
-Real-time ECMWF S2S forecasts run **daily** at 00 UTC since IFS Cycle 48r1
-(2023-06-27). Before that date, real-time inits were Mondays and Thursdays
-only. (Re-forecast / hindcast calendars are separate and are not fetched by
-this skill.)
+ECMWF began publishing daily 00 UTC S2S forecasts on 2023-06-28 after
+introducing IFS Cycle 48r1 on 2023-06-27. Earlier real-time forecasts were
+initialized on Mondays and Thursdays and are available through ECDS. See
+[ECMWF's S2S archive history](https://confluence.ecmwf.int/pages/viewpage.action?pageId=473845139).
+Re-forecasts and hindcasts follow separate calendars and are not fetched
+by this skill.
 
 ## Real-time embargo
 

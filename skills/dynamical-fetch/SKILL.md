@@ -1,6 +1,6 @@
 ---
 name: dynamical-fetch
-description: "Fetch a forecast or analysis from the dynamical.org catalog (GFS, GEFS, ECMWF IFS-ENS and AIFS, Google WeatherNext 2 and 3, ICON-EU, MRMS, IMERG, CHIRPS) for an init date or date range over a region, as a weather-skills Zarr. No credentials needed. Use it first for any of these products."
+description: "Fetch a forecast or analysis from the dynamical.org catalog (GFS, GEFS, ECMWF IFS-ENS, IFS SUBS, AIFS, Google WeatherNext 2 and 3, ICON-EU, MRMS, IMERG, CHIRPS) for an init date or date range over a region, as a weather-skills Zarr. No credentials needed. Use it first for any of these products."
 license: MIT
 compatibility: Requires Python 3.12 and uv. Reads public Zarr from the dynamical.org open catalog (AWS Open Data) over HTTPS via the dynamical-catalog library; no credentials required.
 allowed-tools: Bash(uv run ${CLAUDE_SKILL_DIR}/scripts/fetch.py *)
@@ -40,7 +40,7 @@ uv run ${CLAUDE_SKILL_DIR}/scripts/fetch.py --dataset ID --list-variables
 | `ecmwf-ifs-ens-forecast-6-day-0-25-degree-virtual` ★ | 0.25° | 51 | 6 days | 2024-04-01 |
 | `ecmwf-ifs-ens-forecast-15-day-0-1-degree-virtual` ★ | 0.1° | 51 | 15 days | 2026-10-21 |
 | `ecmwf-ifs-ens-forecast-6-day-0-1-degree-virtual` ★ | 0.1° | 51 | 6 days | 2026-10-21 |
-| `ecmwf-ifs-ens-forecast-46-day-daily-1-5-degree`, `ecmwf-ifs-ens-forecast-46-day-6-hourly-1-5-degree` | 1.5° | 101 | 46 days | 2026-01-01 (earlier inits: ecmwf-fetch) |
+| `ecmwf-ifs-subs-forecast-46-day-daily-1-5-degree`, `ecmwf-ifs-subs-forecast-46-day-6-hourly-1-5-degree` | 1.5° | 101 | 46 days | 2023-06-28 (at least 48 h release delay) |
 | `ecmwf-aifs-ens-forecast`, `ecmwf-aifs-ens-forecast-virtual` ★ | 0.25° | 51 | 15 days | 2025-07-02 |
 | `ecmwf-aifs-single-forecast`, `ecmwf-aifs-single-forecast-virtual` ★ | 0.25° | 1 | 15 days | 2024-04-01 |
 | `noaa-gefs-forecast-35-day` | 0.25° to 10 days, then 0.5° | 31 | 35 days | 2020-10-01 |
@@ -53,6 +53,8 @@ uv run ${CLAUDE_SKILL_DIR}/scripts/fetch.py --dataset ID --list-variables
 | `google-weathernext3-forecast-15-day-0-1-degree-virtual`, `google-weathernext3-forecast-48-hour-0-1-degree-virtual` | 0.1° | mean and percentiles | 15 days / 48 h | 2026-01-01 |
 | `google-weathernext3-forecast-15-day-0-05-degree-virtual`, `google-weathernext3-forecast-48-hour-0-05-degree-virtual` | 0.05°, `t2m` and `d2m` only | mean and percentiles | 15 days / 48 h | 2026-01-01 |
 | `dwd-icon-eu-forecast-5-day` (Europe) | 0.0625° | 1 | 5 days | 2026-02-10 |
+
+For older extended-range inits, use `ecmwf-fetch` to request published runs from the ECMWF Data Store (ECDS).
 
 **Analysis ids** (use `--start-time`/`--end-time`), each from its first day to a few hours or days ago:
 
@@ -90,8 +92,8 @@ An init or day before a dataset's first one exits 1.
 
 ### Example
 ```bash
-uv run ${CLAUDE_SKILL_DIR}/scripts/fetch.py --dataset ecmwf-ifs-ens-forecast-46-day-daily-1-5-degree \
-  --date 2026-10-12 --bbox 5.5/33.5/-5/42.5 -v precip -o ecmwf_s2s_kenya.zarr
+uv run ${CLAUDE_SKILL_DIR}/scripts/fetch.py --dataset ecmwf-ifs-subs-forecast-46-day-daily-1-5-degree \
+  --date 2023-06-28 --bbox 5.5/33.5/-5/42.5 -v precip -o ecmwf_subs_kenya.zarr
 ```
 Writes 101-member daily precip rates for 46 days over Kenya.
 
@@ -107,7 +109,7 @@ Example, AIFS ENS or single `precip`: in the catalog, the value at lead L is the
 
 **WeatherNext 3.** Ensemble statistics, not members: every field has a `statistic` dim (`mean`, `p10`, `p25`, `p50`, `p75`, `p90`); use `select` to keep one. Hourly leads from 1 h to 15 days (the `15-day` ids) or 48 h (the `48-hour` ids), no lead 0. The 0.1° ids carry `precip`, `t2m`, `d2m`, `msl`, `sst`, 10 m and 100 m winds and wind speeds, cloud cover, downward and direct short-wave radiation, and IMERG-trained and experimental precip (`precipitation_imerg_surface`, `precipitation_experimental_surface`); the 0.05° ids only `t2m` and `d2m`. `precip` is a 1 h mean rate, written as `mm day-1`; fetched alone it is relabelled to interval start, so `step = 0` is the first hour. Each init, statistic, lead and field is one whole-globe chunk, so a `--bbox` does not shrink the download and all six statistics are read: pass `-v` and a short `--max-lead`. Only 00 UTC inits are served here; for members, other cycles or pressure levels use weathernext-fetch.
 
-**Pressure levels.** Medium-range IFS/AIFS publish selected `*_Nhpa` fields (925/850/500 hPa); the 46-day product has a 10-level stack in `group=pressure_level`, opened automatically. GFS and ICON-EU publish none. `-v precip` does not pull IMERG's `precipitation_quality_index_surface`; ask for it by name.
+**Pressure levels.** Medium-range IFS/AIFS publish selected `*_Nhpa` fields (925/850/500 hPa). Daily IFS SUBS has a 10-level stack in `group=pressure_level`, opened automatically for pressure requests such as `-v t`. Six-hourly IFS SUBS is surface-only. GFS and ICON-EU publish none. `-v precip` does not pull IMERG's `precipitation_quality_index_surface`; ask for it by name.
 
 **IMERG.** Fetch IMERG Late and Early here, never with imerg-fetch: no login, only the box is read, and the record runs from 1998 to a few hours ago. imerg-fetch is only for IMERG Final, which dynamical.org does not serve.
 

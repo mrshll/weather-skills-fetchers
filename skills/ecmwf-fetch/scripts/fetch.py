@@ -197,11 +197,11 @@ VARIABLES: dict[str, _Var] = {
 }
 DEFAULT_VARIABLES = ["precip"]
 
-# dynamical.org ECMWF ER / S2S 46-day product. Inits start 2026-01-01; still
+# dynamical.org ECMWF IFS SUBS 46-day product. Inits start 2023-06-28; still
 # ~2-day embargo. Prefer this over ECDS when every requested field maps.
-_DATASET = "ecmwf-ifs-ens-forecast-46-day-daily-1-5-degree"
+_DATASET = "ecmwf-ifs-subs-forecast-46-day-daily-1-5-degree"
 _STAGING_CATALOG = "https://stac-staging.dynamical.org/catalog.json"
-_CATALOG_START = dt.date(2026, 1, 1)
+_CATALOG_START = dt.date(2023, 6, 28)
 _PRESSURE_GROUP = "pressure_level"
 _DROP_COORDS = (
     "valid_time",
@@ -762,9 +762,9 @@ def fetch(bbox, date, variable, probe_latest, **kwargs):
             print(found.isoformat())
             return
         # Calendar fallback when the catalog is unreachable. 2-day embargo;
-        # Mon/Thu only before 2023-06-27.
+        # Mon/Thu only before the first daily forecast on 2023-06-28.
         day = dt.datetime.now(dt.UTC).date() - dt.timedelta(days=2)
-        if day < dt.date(2023, 6, 27):
+        if day < dt.date(2023, 6, 28):
             while day.weekday() not in (0, 3):
                 day -= dt.timedelta(days=1)
         print(day.isoformat())
@@ -776,7 +776,7 @@ def fetch(bbox, date, variable, probe_latest, **kwargs):
 
     if _catalog_covers(date, names):
         print(
-            f"Fetching ECMWF S2S from dynamical:{_DATASET} "
+            f"Fetching ECMWF IFS SUBS from dynamical:{_DATASET} "
             f"for area={area} date={date_iso} variables={','.join(names)}",
             file=sys.stderr,
         )
@@ -861,7 +861,7 @@ def fetch(bbox, date, variable, probe_latest, **kwargs):
                 raise DataError(
                     f"ECDS reported no data for init {date_iso} ({exc}); "
                     "there may be no published S2S real-time forecast for that date "
-                    "(daily since 2023-06-27; Mondays/Thursdays only before then), "
+                    "(daily from 2023-06-28; Mondays/Thursdays only before then), "
                     "or the init is not yet available — try another date."
                 ) from None
             except Exception as exc:  # noqa: BLE001

@@ -1,8 +1,10 @@
 """Correctness tests for ecmwf-fetch (no network; helpers + missing creds)."""
 
 import os
-from datetime import date
+from collections.abc import Callable
+from datetime import UTC, date, datetime
 from pathlib import Path
+from types import ModuleType
 from unittest.mock import patch
 
 import numpy as np
@@ -370,12 +372,13 @@ def _catalog_pressure_ds(*, n_lead=3):
     )
 
 
-def test_catalog_covers_mapped_fields_from_2026(mod):
-    assert mod._catalog_covers(date(2026, 1, 1), ["precip", "t2m", "t"])
-    assert mod._catalog_covers(date(2026, 1, 1), ["ssrd", "u10", "v10"])
-    assert not mod._catalog_covers(date(2025, 12, 31), ["precip"])
-    assert not mod._catalog_covers(date(2026, 1, 1), ["pv"])
-    assert not mod._catalog_covers(date(2026, 1, 1), ["precip", "mx2t6"])
+def test_catalog_covers_mapped_fields_from_first_subs_init(mod: ModuleType) -> None:
+    first_init = date(2023, 6, 28)
+    assert mod._catalog_covers(first_init, ["precip", "t2m", "t"])
+    assert mod._catalog_covers(first_init, ["ssrd", "u10", "v10"])
+    assert not mod._catalog_covers(date(2023, 6, 27), ["precip"])
+    assert not mod._catalog_covers(first_init, ["pv"])
+    assert not mod._catalog_covers(first_init, ["precip", "mx2t6"])
 
 
 def test_drop_empty_lead0_shifts_when_all_nan(mod):
@@ -425,15 +428,24 @@ def test_catalog_fetch_writes_precip_without_creds(tmp_path, mod, fetch):
     assert load_history(out)[-1]["skill"] == "ecmwf-fetch"
 
 
-def test_catalog_fetch_pressure_group(tmp_path, mod, fetch):
+def test_catalog_fetch_opens_subs_pressure_group(
+    tmp_path: Path, fetch: Callable[[list[str]], object]
+) -> None:
+    import dynamical_catalog
+
     out = tmp_path / "out.zarr"
+    dataset_id = "ecmwf-ifs-subs-forecast-46-day-daily-1-5-degree"
 
-    def open_catalog(group=None):
-        if group == "pressure_level":
-            return _catalog_pressure_ds()
-        return _catalog_surface_ds()
+    def open_catalog(dataset: str, *, group: str, chunks: None) -> xr.Dataset:
+        assert dataset == dataset_id
+        assert group == "pressure_level"
+        return _catalog_pressure_ds()
 
-    with patch.object(mod, "_open_catalog", side_effect=open_catalog):
+    with (
+        patch.dict(os.environ),
+        patch.object(dynamical_catalog, "list", return_value=[dataset_id]),
+        patch.object(dynamical_catalog, "open", side_effect=open_catalog),
+    ):
         run_skill(
             fetch,
             "--date",
@@ -459,8 +471,34 @@ def test_probe_latest_uses_catalog_init(capsys, fetch, mod):
     assert capsys.readouterr().out.strip() == "2026-01-01"
 
 
+@pytest.mark.parametrize(
+    ("today", "expected_init"),
+    [
+        pytest.param("2023-06-29", "2023-06-26", id="skip-june-27"),
+        pytest.param("2023-06-30", "2023-06-28", id="keep-june-28"),
+        pytest.param("2026-12-10", "2026-12-08", id="keep-recent-tuesday"),
+    ],
+)
+def test_probe_latest_fallback_respects_first_daily_init(
+    capsys: pytest.CaptureFixture[str],
+    fetch: Callable[[list[str]], object],
+    mod: ModuleType,
+    today: str,
+    expected_init: str,
+) -> None:
+    with (
+        patch.object(mod, "_open_catalog", side_effect=ConnectionError("offline")),
+        patch.object(mod.dt, "datetime", wraps=datetime) as clock,
+    ):
+        clock.now.return_value = datetime.fromisoformat(today).replace(tzinfo=UTC)
+        run_skill(fetch, "--probe-latest")
+
+    assert capsys.readouterr().out.strip() == expected_init
+
+
 # --- ECDS path with a fake client and synthetic cfgrib datasets -------------
 
+_ECDS_INIT = "2023-06-26"  # Last Monday before the SUBS archive begins.
 _H = np.timedelta64(1, "h")
 
 
@@ -478,7 +516,7 @@ def _fake_grib(path):
         steps = np.arange(0, 24 * 4 + 1, 24) * _H
         var, vals, units = "tp", np.array([0.0, 2.0, 5.0, 9.0, 14.0]), "kg m-2"
     steps = steps.astype("timedelta64[ns]")
-    init = np.datetime64("2025-06-02", "ns")
+    init = np.datetime64(_ECDS_INIT, "ns")
     dims = ["step", "latitude", "longitude"]
     data = np.broadcast_to(vals[:, None, None], (len(steps), 2, 2)).copy()
     coords = {
@@ -532,7 +570,9 @@ def fake_ecds(monkeypatch, mod):
     return downloads
 
 
-def _run_ecds(fetch, out, *variables, date_iso="2025-06-02"):
+def _run_ecds(
+    fetch: Callable[[list[str]], object], out: Path, *variables: str, date_iso: str = _ECDS_INIT
+) -> xr.Dataset:
     run_skill(fetch, "--date", date_iso, "--bbox", "1/34/0/35", "-v", *variables, "-o", str(out))
     return xr.open_zarr(out, consolidated=True)
 
