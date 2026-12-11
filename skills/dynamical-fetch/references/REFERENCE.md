@@ -81,9 +81,9 @@ range. `--start-time`/`--end-time` on a forecast keeps every 00 UTC init in the
 windows; no init in any window exits 1.
 
 Medium-range IFS/AIFS/GEFS stores pressure-level fields as separate 2-D
-`*_Nhpa` variables, stacked here onto `vertical`. The daily IFS SUBS product
-keeps a native `pressure_level` dim in `group="pressure_level"`. When you request
-a pressure field, the skill opens that group and renames the dim to `vertical`.
+`*_Nhpa` variables, stacked here onto `vertical`. The 46-day S2S/ER product
+keeps a native `pressure_level` dim in `group="pressure_level"`; this skill
+opens that group and renames the dim to `vertical`.
 
 | Dataset | Pressure-level fields |
 |---|---|
